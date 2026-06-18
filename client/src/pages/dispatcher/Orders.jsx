@@ -1,0 +1,113 @@
+import React, { useState, useEffect } from 'react';
+import api from '../../utils/api.js';
+import AssignOrderModal from './AssignOrderModal.jsx';
+import OrderDetailModal from '../OrderDetailModal.jsx';
+
+export default function DispatcherOrders() {
+  const [orders, setOrders] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(20);
+  const [status, setStatus] = useState('');
+  const [assignOrder, setAssignOrder] = useState(null);
+  const [detailOrder, setDetailOrder] = useState(null);
+
+  useEffect(() => { loadOrders(); }, [page, status]);
+
+  const loadOrders = async () => {
+    try {
+      const params = { page, pageSize };
+      if (status) params.status = status;
+      const res = await api.get('/orders', { params });
+      setOrders(res.data.orders);
+      setTotal(res.data.total);
+    } catch (err) { console.error(err); }
+  };
+
+  const getStatusText = (s) => {
+    const map = {
+      pending: '待分配', assigned: '已派单', picked_up: '已取货',
+      in_transit: '配送中', delivered: '已完成', exception: '异常', cancelled: '已取消'
+    };
+    return map[s] || s;
+  };
+
+  const totalPages = Math.ceil(total / pageSize);
+
+  return (
+    <div>
+      <div className="page-header">
+        <h2>订单管理</h2>
+      </div>
+
+      <div className="filter-bar">
+        <select className="select" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
+          <option value="">全部状态</option>
+          <option value="pending">待分配</option>
+          <option value="assigned">已派单</option>
+          <option value="picked_up">已取货</option>
+          <option value="in_transit">配送中</option>
+          <option value="delivered">已完成</option>
+          <option value="exception">异常</option>
+          <option value="cancelled">已取消</option>
+        </select>
+      </div>
+
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>订单号</th>
+              <th>商户</th>
+              <th>配送地址</th>
+              <th>骑手</th>
+              <th>距离</th>
+              <th>费用</th>
+              <th>状态</th>
+              <th>时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map(o => (
+              <tr key={o.id}>
+                <td style={{ fontWeight: '500' }}>{o.order_no}</td>
+                <td className="text-sm">{o.merchant_name || '-'}</td>
+                <td className="text-sm text-muted">{o.delivery_address}</td>
+                <td className="text-sm">{o.rider_name || '-'}</td>
+                <td className="text-sm">{o.estimated_distance}km</td>
+                <td>¥{o.freight_fee}</td>
+                <td><span className={`badge ${o.status}`}>{getStatusText(o.status)}</span></td>
+                <td className="text-sm text-muted">{new Date(o.created_at).toLocaleString('zh-CN')}</td>
+                <td>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setDetailOrder(o)}>详情</button>
+                  {['pending', 'assigned'].includes(o.status) && (
+                    <button className="btn btn-sm" style={{ marginLeft: '8px' }} onClick={() => setAssignOrder(o)}>
+                      派单
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {totalPages > 1 && (
+          <div className="pagination">
+            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>上一页</button>
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map(p => (
+              <button key={p} className={p === page ? 'active' : ''} onClick={() => setPage(p)}>{p}</button>
+            ))}
+            <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>下一页</button>
+          </div>
+        )}
+      </div>
+
+      {assignOrder && (
+        <AssignOrderModal order={assignOrder} onClose={() => { setAssignOrder(null); loadOrders(); }} />
+      )}
+      {detailOrder && (
+        <OrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} onRefresh={loadOrders} />
+      )}
+    </div>
+  );
+}
